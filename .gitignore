@@ -37,6 +37,8 @@ out/
 .vscode/
 
 /generated
-/data/
-/logs/
+/data
+/logs
 /input_files
+
+

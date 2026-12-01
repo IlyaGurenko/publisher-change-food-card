@@ -28,6 +28,7 @@ CREATE TABLE GRU.GRU_VISTA_TAB
     FOC_TS             DATE,
     FOC_TYPE           VARCHAR2(10 BYTE)          DEFAULT 'IMMEDIATE',
     SVFE_LOAD_ID       VARCHAR2(36 BYTE)          DEFAULT 'None',
+    TIME_STAMP_UPDATE  DATE,
 
     CONSTRAINT pk_gru_vista_tab
         PRIMARY KEY (ID)

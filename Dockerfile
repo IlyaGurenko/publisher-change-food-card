@@ -1,10 +1,24 @@
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jdk-jammy AS builder
+
 WORKDIR /app
 
-RUN mkdir -p /app/data /app/input_files
+COPY gradlew ./
+COPY gradle ./gradle
+COPY build.gradle settings.gradle ./
+RUN chmod +x gradlew
 
-COPY build/libs/*.jar app.jar
+COPY src ./src
+RUN ./gradlew bootJar --no-daemon -x test
+
+
+FROM eclipse-temurin:21-jre-alpine
+
+WORKDIR /app
+
+RUN mkdir -p /app/data /app/input_files /app/config
+
+COPY --from=builder /app/build/libs/*.jar /app/app.jar
 
 EXPOSE 8081 9090
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

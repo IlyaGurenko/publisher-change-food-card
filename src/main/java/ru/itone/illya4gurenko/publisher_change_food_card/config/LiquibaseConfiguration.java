@@ -31,6 +31,8 @@ public class LiquibaseConfiguration {
         liquibase.setChangeLog(
                 "classpath:db/changelog/postgres/db.changelog-master.yaml"
         );
+        liquibase.setDatabaseChangeLogTable("databasechangelog_publisher");
+        liquibase.setDatabaseChangeLogLockTable("databasechangeloglock_publisher");
         return liquibase;
     }
 }
