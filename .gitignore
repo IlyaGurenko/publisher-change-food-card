@@ -38,3 +38,5 @@ out/
 
 /generated
 /data/
+/logs/
+/input_files
