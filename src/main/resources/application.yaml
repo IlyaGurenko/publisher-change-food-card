@@ -15,18 +15,18 @@ spring:
     enabled: false
   datasource:
     oracle:
-      url: jdbc:oracle:thin:@localhost:1521:XE
+      url: jdbc:oracle:thin:@//oracle:1521/XE
       username: gru
-      password: root
+      password: ${ORACLE_PASSWORD:root}
       driverClassName: oracle.jdbc.OracleDriver
     postgres:
-      url: jdbc:postgresql://${POSTGRES_HOST:-localhost}:${POSTGRES_PORT:-5433}/postgres_db
-      username: user
-      password: root
+      url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/itone_db
+      username: itone_user
+      password: ${POSTGRES_PASSWORD:root}
       driverClassName: org.postgresql.Driver
   files:
-    dir: D:/gpb_tasks/generator_file/generated
-    data: ./data
+    dir: /app/input_files
+    data: /app/data
     scan-interval: 5000
     retention-days: 3
     cleanup-cron: "0 0 1 * * ?"

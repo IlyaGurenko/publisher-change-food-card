@@ -40,5 +40,9 @@ out/
 /data
 /logs
 /input_files
+*.log
+.env
+*.hprof
+
 
 
