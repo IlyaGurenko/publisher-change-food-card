@@ -1,0 +1,10 @@
+--liquibase formatted sql
+
+--changeset illya:gru-008-alter-reject-precision
+ALTER TABLE GRU.GRU_REJECT_TAB MODIFY (
+    UTERRARIO NUMBER(18),
+    OLDTBAL NUMBER(23,3),
+    NEWTBAL NUMBER(23,3)
+);
+
+--rollback ALTER TABLE GRU.GRU_REJECT_TAB MODIFY (UTERRARIO NUMBER(9), OLDTBAL NUMBER(20,3), NEWTBAL NUMBER(20,3));
