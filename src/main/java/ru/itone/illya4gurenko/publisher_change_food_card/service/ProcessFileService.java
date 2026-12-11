@@ -1,5 +1,6 @@
 package ru.itone.illya4gurenko.publisher_change_food_card.service;
 
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -8,6 +9,7 @@ import ru.itone.illya4gurenko.publisher_change_food_card.dao.GruDao;
 import ru.itone.illya4gurenko.publisher_change_food_card.dao.PomDao;
 import ru.itone.illya4gurenko.publisher_change_food_card.exception.FileProcessingException;
 import ru.itone.illya4gurenko.publisher_change_food_card.exception.FileValidationException;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 import ru.itone.illya4gurenko.publisher_change_food_card.oracle.repository.GruVistaTabRepository;
 import ru.itone.illya4gurenko.publisher_change_food_card.postgres.entity.FileStatus;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.visitor.EnrollVisitor;
@@ -27,6 +29,25 @@ public class ProcessFileService {
     private final GruDao gruDao;
     private final GruVistaTabRepository gruVistaTabRepository;
     private final GenerateDirService generateDirService;
+    private final PublisherMetrics publisherMetrics;
+
+    /**
+     * Обрабатывает файл и учитывает канал поступления.
+     *
+     * @param path    путь к файлу
+     * @param channel {@code grpc}, {@code multipart}, {@code chunked} или {@code scan}
+     */
+    public void process(Path path, String channel) throws IOException {
+        Timer.Sample sample = publisherMetrics.startFileProcessing();
+        String result = "error";
+
+        try {
+            processInternal(path);
+            result = "success";
+        } finally {
+            publisherMetrics.finishFileProcessing(sample, channel, result);
+        }
+    }
 
     /**
      * Главный координирующий метод жизненного цикла обработки файла:
@@ -40,7 +61,7 @@ public class ProcessFileService {
      * @throws FileProcessingException при фатальных технических сбоях или повторной обработке.
      * @throws FileValidationException при обнаружении ошибок в структуре файла.
      */
-    public void process(Path path) throws IOException {
+    private void processInternal(Path path) throws IOException {
         String filename = path.getFileName().toString().replace(ConstantsUtils.POINT_IN_PROGRESS, "");
         if (pomDao.existsByFilename(filename)) {
             log.warn("file exist in db: {}", filename);

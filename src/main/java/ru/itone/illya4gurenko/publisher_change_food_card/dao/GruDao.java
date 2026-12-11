@@ -1,8 +1,10 @@
 package ru.itone.illya4gurenko.publisher_change_food_card.dao;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import ru.itone.illya4gurenko.publisher_change_food_card.config.ConstantsUtils;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 import ru.itone.illya4gurenko.publisher_change_food_card.oracle.entity.GruVistaTab;
 import ru.itone.illya4gurenko.publisher_change_food_card.oracle.repository.GruVistaTabRepository;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.visitor.dto.ProcType;
@@ -16,6 +18,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class GruDao {
     private final GruVistaTabRepository gruVistaTabRepository;
+    private final MeterRegistry meterRegistry;
 
     // GRU.VISTA.TAB
     // сохранение строк в бд и генерация 18-значного числа, перевод enum
@@ -35,7 +38,17 @@ public class GruDao {
         entity.setFocStatus(ConstantsUtils.GRU_FOC_STATUS_WAIT);
         entity.setFocType(focType);
         entity.setFocTS(focTs);
-        return gruVistaTabRepository.save(entity);
+
+        try {
+            GruVistaTab saved = gruVistaTabRepository.save(entity);
+            meterRegistry.counter("itone_publisher_records_total",
+                    "target", PublisherMetrics.TARGET_ORACLE, "result", "success").increment();
+            return saved;
+        } catch (RuntimeException e) {
+            meterRegistry.counter("itone_publisher_records_total",
+                    "target", PublisherMetrics.TARGET_ORACLE, "result", "error").increment();
+            throw e;
+        }
     }
 
     private long generateRandom18Digits() {
