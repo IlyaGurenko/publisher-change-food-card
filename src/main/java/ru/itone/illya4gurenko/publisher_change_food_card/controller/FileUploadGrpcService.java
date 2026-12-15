@@ -8,6 +8,7 @@ import ru.itone.illya4gurenko.grpc.FileChunk;
 import ru.itone.illya4gurenko.grpc.FileUploadServiceGrpc;
 import ru.itone.illya4gurenko.grpc.UploadStatus;
 import ru.itone.illya4gurenko.publisher_change_food_card.config.ConstantsUtils;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.GenerateDirService;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.ProcessFileService;
 
@@ -89,7 +90,7 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
                 closeStreamQuietly();
 
                 try {
-                    processFileService.process(inProgressPath);
+                    processFileService.process(inProgressPath, PublisherMetrics.CHANNEL_GRPC);
 
                     UploadStatus status = UploadStatus.newBuilder()
                             .setIsSuccess(true)

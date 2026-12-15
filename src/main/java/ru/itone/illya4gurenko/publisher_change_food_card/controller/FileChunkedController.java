@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.itone.illya4gurenko.publisher_change_food_card.dao.PomDao;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.GenerateDirService;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.ProcessFileService;
 
@@ -56,7 +57,7 @@ public class FileChunkedController {
         }
 
         Path inProgressPath = generateDirService.readStreamInprogress(request.getInputStream(), filename);
-        processFileService.process(inProgressPath);
+        processFileService.process(inProgressPath, PublisherMetrics.CHANNEL_CHUNKED);
         log.info("file: {} success chunked get", filename);
         return ResponseEntity.ok("Stream file processed successfully: " + filename);
     }

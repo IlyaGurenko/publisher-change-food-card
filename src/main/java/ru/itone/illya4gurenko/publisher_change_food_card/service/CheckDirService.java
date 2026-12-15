@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import ru.itone.illya4gurenko.publisher_change_food_card.dao.PomDao;
 import ru.itone.illya4gurenko.publisher_change_food_card.exception.FileProcessingException;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -51,7 +52,7 @@ public class CheckDirService {
                 log.info("service get new file: {}", fileName);
 
                 try {
-                    processFileService.process(filePath);
+                    processFileService.process(filePath, PublisherMetrics.CHANNEL_SCAN);
                 } catch (Exception e) {
 
                     log.warn("File {} processing completed with error: {}", fileName, e.getMessage());

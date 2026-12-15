@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import ru.itone.illya4gurenko.publisher_change_food_card.dao.PomDao;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.GenerateDirService;
 import ru.itone.illya4gurenko.publisher_change_food_card.service.ProcessFileService;
 
@@ -46,7 +47,7 @@ public class FileMultipartController {
             return ResponseEntity.badRequest().body("file is empty or filename");
         }
         Path inProgressPath = generateDirService.readStreamInprogress(file.getInputStream(), filename);
-        processFileService.process(inProgressPath);
+        processFileService.process(inProgressPath, PublisherMetrics.CHANNEL_MULTIPART);
         log.info("file: {} success multipart get", filename);
         return ResponseEntity.ok("File processed successfully: " + filename);
     }

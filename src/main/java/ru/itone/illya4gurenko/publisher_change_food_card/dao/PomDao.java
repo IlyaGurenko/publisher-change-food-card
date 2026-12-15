@@ -1,7 +1,9 @@
 package ru.itone.illya4gurenko.publisher_change_food_card.dao;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
+import ru.itone.illya4gurenko.publisher_change_food_card.metrics.PublisherMetrics;
 import ru.itone.illya4gurenko.publisher_change_food_card.postgres.entity.File;
 import ru.itone.illya4gurenko.publisher_change_food_card.postgres.entity.FileStatus;
 import ru.itone.illya4gurenko.publisher_change_food_card.postgres.entity.Unit;
@@ -20,6 +22,7 @@ public class PomDao {
     private final FileRepository fileRepository;
     private final UnitRepository unitRepository;
     private final UnitErrorRepository unitErrorRepository;
+    private final MeterRegistry meterRegistry;
 
     // POM.FILE
     // сохранение названия файла в бд и обновление статуса файла
@@ -56,7 +59,13 @@ public class PomDao {
         unit.setStatus(status);
         unit.setUnitValue(line);
         unit.setAddValue(addValue);
-        return unitRepository.save(unit);
+
+        Unit saved = unitRepository.save(unit);
+        String result = status == FileStatus.SUCCESS ? "success" : "error";
+        meterRegistry.counter("itone_publisher_records_total",
+                "target", PublisherMetrics.TARGET_POSTGRES, "result", result).increment();
+
+        return saved;
     }
 
     // POM.UNIT_ERROR
