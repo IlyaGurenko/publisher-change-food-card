@@ -38,12 +38,12 @@ spring:
     enabled: false
   datasource:
     oracle:
-      url: jdbc:oracle:thin:@//oracle:1521/XE
+      url: jdbc:oracle:thin:@//localhost:1521/XE
       username: gru
       password: ${ORACLE_PASSWORD:root}
       driverClassName: oracle.jdbc.OracleDriver
     postgres:
-      url: jdbc:postgresql://${POSTGRES_HOST:postgres}:${POSTGRES_PORT:5432}/itone_db
+      url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/itone_db
       username: itone_user
       password: ${POSTGRES_PASSWORD:root}
       driverClassName: org.postgresql.Driver
