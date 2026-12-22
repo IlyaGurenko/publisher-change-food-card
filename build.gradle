@@ -29,6 +29,10 @@ dependencies {
 	// Метрики Prometheus; gRPC-метрики publisher включает auto-config net.devh
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 
+	// Трейсинг OpenTelemetry: Micrometer Tracing bridge + OTLP exporter в Grafana Tempo
+	implementation 'io.micrometer:micrometer-tracing-bridge-otel'
+	implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
+
 	compileOnly 'javax.annotation:javax.annotation-api:1.3.2'
 	implementation 'javax.annotation:javax.annotation-api:1.3.2'
 
