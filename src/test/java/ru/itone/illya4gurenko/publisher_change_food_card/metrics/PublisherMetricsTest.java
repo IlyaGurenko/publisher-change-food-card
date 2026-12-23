@@ -2,13 +2,16 @@ package ru.itone.illya4gurenko.publisher_change_food_card.metrics;
 
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+@DisplayName("Тесты метрик PublisherMetrics")
 class PublisherMetricsTest {
 
     @Test
+    @DisplayName("Подсчёт обработанных файлов, записей и времени обработки")
     void shouldCountFilesRecordsAndDuration() {
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         PublisherMetrics metrics = new PublisherMetrics(registry);

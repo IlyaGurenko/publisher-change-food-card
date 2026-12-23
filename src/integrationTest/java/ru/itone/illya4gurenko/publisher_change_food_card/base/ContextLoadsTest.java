@@ -7,13 +7,14 @@ import org.springframework.context.ApplicationContext;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+@DisplayName("Тесты загрузки контекста Spring")
 class ContextLoadsTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext applicationContext;
 
     @Test
-    @DisplayName("up context")
+    @DisplayName("Успешная инициализация контекста приложения")
     void contextLoads() {
         assertNotNull(applicationContext, "Spring ApplicationContext success init");
     }

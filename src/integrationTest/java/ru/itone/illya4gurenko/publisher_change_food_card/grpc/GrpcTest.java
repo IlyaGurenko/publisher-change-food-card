@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("Тесты загрузки файлов по gRPC")
 class GrpcTest extends BaseIntegrationTest {
 
     private UploadStatus sendGrpcChunks(String filename, byte[] data, int chunkSize) throws InterruptedException, IOException {
@@ -63,7 +64,7 @@ class GrpcTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid immediate file process success")
+    @DisplayName("Успешная загрузка валидного файла IMMEDIATE по gRPC")
     void testGrpcValidImmediate() throws IOException, InterruptedException {
         String filename = "Z001002.VALID_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -79,7 +80,7 @@ class GrpcTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid intime file process success")
+    @DisplayName("Успешная загрузка валидного файла INTIME по gRPC")
     void testGrpcValidIntime() throws IOException, InterruptedException {
         String filename = "Z001002.VALIDINTIME_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -93,7 +94,7 @@ class GrpcTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error body negative amount file process error")
+    @DisplayName("Ошибка обработки файла с отрицательной суммой при загрузке по gRPC")
     void testGrpcErrorBody() throws IOException, InterruptedException {
         String filename = "Z001002.ERRORBODY_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -107,7 +108,7 @@ class GrpcTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error trailer string format file process error")
+    @DisplayName("Ошибка обработки файла с некорректным трейлером при загрузке по gRPC")
     void testGrpcErrorTrailer() throws IOException, InterruptedException {
         String filename = "Z001002.ERRORTRAILER_ENROLL2.298";
         byte[] bytes = readTestFile(filename);

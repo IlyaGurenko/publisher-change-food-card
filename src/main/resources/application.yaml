@@ -33,7 +33,7 @@ management:
       probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
   otlp:
     tracing:
-      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://tempo:4318/v1/traces}
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
 
 logging:
   config: classpath:file-logback.xml
@@ -50,18 +50,18 @@ spring:
     enabled: false
   datasource:
     oracle:
-      url: jdbc:oracle:thin:@//localhost:1521/XE
-      username: gru
+      url: jdbc:oracle:thin:@//${ORACLE_HOST:localhost}:${ORACLE_PORT:1521}/XE
+      username: ${ORACLE_USERNAME:gru}
       password: ${ORACLE_PASSWORD:root}
       driverClassName: oracle.jdbc.OracleDriver
     postgres:
       url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/itone_db
-      username: itone_user
+      username: ${POSTGRES_USERNAME:itone_user}
       password: ${POSTGRES_PASSWORD:root}
       driverClassName: org.postgresql.Driver
   files:
-    dir: /app/input_files
-    data: /app/data
-    scan-interval: 5000
+    dir: ${SPRING_FILES_DIR:./input_files}
+    data: ${SPRING_FILES_DATA:./data}
+    scan-interval: ${SPRING_FILES_SCAN_INTERVAL:5000}
     retention-days: 3
     cleanup-cron: "0 0 1 * * ?"

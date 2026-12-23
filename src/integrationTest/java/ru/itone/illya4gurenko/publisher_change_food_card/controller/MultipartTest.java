@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DisplayName("Тесты загрузки файлов через Multipart HTTP")
 class MultipartTest extends BaseIntegrationTest {
 
     private final TestRestTemplate restTemplate = new TestRestTemplate();
@@ -41,7 +42,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid immediate file process success")
+    @DisplayName("Успешная загрузка валидного файла IMMEDIATE через Multipart")
     void testValidImmediateFile() throws IOException {
         String filename = "Z001002.VALID_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -64,7 +65,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid intime file process success")
+    @DisplayName("Успешная загрузка валидного файла INTIME через Multipart")
     void testValidIntimeFile() throws IOException {
         String filename = "Z001002.VALIDINTIME_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -83,7 +84,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error header file process error")
+    @DisplayName("Ошибка валидации заголовка файла при загрузке через Multipart")
     void testErrorHeader() throws IOException {
         String filename = "Z001002.ERRORHEADER_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -97,7 +98,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error body negative amount file process error")
+    @DisplayName("Ошибка валидации отрицательной суммы в теле файла")
     void testErrorBodyNegativeAmount() throws IOException {
         String filename = "Z001002.ERRORBODY_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -111,7 +112,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error count rows mismatch file process error")
+    @DisplayName("Ошибка несоответствия количества строк в трейлере файла")
     void testErrorCountRows() throws IOException {
         String filename = "Z001002.ERRORCOUNT_ENROLL1.298";
         byte[] bytes = readTestFile(filename);
@@ -124,7 +125,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error trailer string format file process error")
+    @DisplayName("Ошибка формата строки трейлера файла")
     void testErrorTrailerFormat() throws IOException {
         String filename = "Z001002.ERRORTRAILER_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -137,7 +138,7 @@ class MultipartTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error file is exist")
+    @DisplayName("Возврат 400 Bad Request при повторной загрузке уже обработанного файла")
     void testFileAlreadyExists() throws IOException {
         String filename = "Z001002.VALID_ENROLL2.298";
         byte[] bytes = readTestFile(filename);

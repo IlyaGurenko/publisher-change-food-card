@@ -13,6 +13,7 @@ import java.io.IOException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@DisplayName("Тесты потоковой загрузки файлов (Chunked HTTP)")
 class ChunkedTest extends BaseIntegrationTest {
 
     private final TestRestTemplate restTemplate = new TestRestTemplate();
@@ -27,7 +28,7 @@ class ChunkedTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid immediate file process success")
+    @DisplayName("Успешная потоковая загрузка валидного файла IMMEDIATE")
     void testValidStreamUpload() throws IOException {
         String filename = "Z001002.VALID_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -41,7 +42,7 @@ class ChunkedTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid intime file process success")
+    @DisplayName("Успешная потоковая загрузка валидного файла INTIME")
     void testValidIntimeStreamUpload() throws IOException {
         String filename = "Z001002.VALIDINTIME_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -55,7 +56,7 @@ class ChunkedTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error header file process error")
+    @DisplayName("Ошибка обработки файла с некорректным заголовком при потоковой загрузке")
     void testCorruptedHeaderStreamUpload() throws IOException {
         String filename = "Z001002.ERRORHEADER_ENROLL2.298";
         byte[] bytes = readTestFile(filename);
@@ -67,7 +68,7 @@ class ChunkedTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error file is exist")
+    @DisplayName("Возврат 400 Bad Request при повторной потоковой загрузке уже обработанного файла")
     void testStreamFileAlreadyExists() throws IOException {
         String filename = "Z001002.VALID_ENROLL2.298";
         byte[] bytes = readTestFile(filename);

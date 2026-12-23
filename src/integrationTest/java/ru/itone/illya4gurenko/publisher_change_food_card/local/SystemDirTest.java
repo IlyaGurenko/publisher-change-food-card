@@ -15,13 +15,14 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+@DisplayName("Тесты сканирования локальной директории входных файлов")
 class SystemDirTest extends BaseIntegrationTest {
 
     @Autowired
     private CheckDirService checkDirService;
 
     @Test
-    @DisplayName("valid immediate file process success")
+    @DisplayName("Успешная обработка валидного файла IMMEDIATE из директории наблюдения")
     void testScanValidImmediateFile() throws IOException {
         String filename = "Z001002.VALID_ENROLL2.298";
         Files.createDirectories(watchDir);
@@ -37,7 +38,7 @@ class SystemDirTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("valid intime file process success")
+    @DisplayName("Успешная обработка валидного файла INTIME из директории наблюдения")
     void testScanValidIntimeFile() throws IOException {
         String filename = "Z001002.VALIDINTIME_ENROLL2.298";
         Files.createDirectories(watchDir);
@@ -52,7 +53,7 @@ class SystemDirTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error count rows mismatch file process error")
+    @DisplayName("Ошибка обработки файла с несоответствием числа строк при сканировании директории")
     void testScanErrorCountFile() throws IOException {
         String filename = "Z001002.ERRORCOUNT_ENROLL1.298";
         Path targetPath = watchDir.resolve(filename);
@@ -66,7 +67,7 @@ class SystemDirTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("error file is exist")
+    @DisplayName("Пропуск повторной обработки уже загруженного файла при сканировании директории")
     void testScanSkipAlreadyProcessedFile() throws IOException {
         String filename = "Z001002.VALID_ENROLL2.298";
         Path targetPath = watchDir.resolve(filename);
