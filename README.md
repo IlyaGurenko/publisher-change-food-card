@@ -1,185 +1,187 @@
-# app-publisher (Food-card Service)
+# app-publisher
 
-Сервис высокоскоростного приёма, потоковой валидации и сохранения банковских файлов с фиксацией аудита обработки в PostgreSQL и загрузкой бизнес-проводок в Oracle (`GRU.GRU_VISTA_TAB`).
+Сервис приёма, потоковой валидации и сохранения банковских реестров в `itone-pipeline`. Записывает аудит файлов и ошибок валидации в PostgreSQL (схема `pom`) и загружает валидные проводки в Oracle (`GRU.GRU_VISTA_TAB` со статусом `WAIT`) для последующей обработки в `app-adapter`.
 
-Реализован на **Java 21**, **Spring Boot 3.3.5**, **gRPC / Protobuf** и **Liquibase** с поддержкой двух независимых источников данных (Dual DataSource: PostgreSQL + Oracle).
+## Стек
 
----
+- **Язык:** Java 21 (Gradle Java Toolchain `21`)
+- **Фреймворк:** Spring Boot `3.3.5` (Spring Web, Spring Data JPA, Spring Validation, Spring Boot Actuator)
+- **Сборка:** Gradle `9.5.1`, `bootJar` (`build/libs/app-publisher-0.0.1-SNAPSHOT.jar`)
+- **RPC и сериализация:** gRPC `1.60.0` (`net.devh:grpc-server-spring-boot-starter:3.1.0.RELEASE`), Protobuf `3.25.1` (`file_upload.proto`)
+- **Базы данных и миграции:** Dual DataSource — Oracle (`ojdbc11`, `@Primary`, схема `GRU`) и PostgreSQL (`postgresql`, схема `pom`); Liquibase (`LiquibaseConfiguration` с двумя независимыми `SpringLiquibase`-бинами)
+- **Наблюдаемость:** SLF4J + Logback (`file-logback.xml`), Micrometer + Prometheus (`/actuator/prometheus`), Micrometer Tracing OpenTelemetry bridge + OTLP HTTP exporter (`4318/v1/traces`)
+- **Тестирование:** Spring Boot Test, JUnit 5 (`5.10.0`), Mockito (`5.11.0`), Testcontainers `1.19.7` (`postgresql`, `oracle-xe`), JaCoCo
 
-## Архитектура и схема работы
+## Архитектура и логика работы
 
-Сервис принимает файлы по нескольким транспортным каналам, проверяет структуру строк (152 символа) и регистрирует данные в двух базах:
+Сервис принимает файлы по четырём каналам и прогоняет их через единый конвейер потоковой обработки `ProcessFileService`:
 
 ```text
-                  [ Генератор банковских файлов ]
-                                 │
-                 ┌───────────────┼───────────────┐
-                 ▼               ▼               ▼
-           Multipart HTTP    Raw Stream        gRPC
-            (порт 8081)     (порт 8081)     (порт 9090)
-                 └───────────────┬───────────────┘
-                                 │
-                                 ▼
-                     ┌───────────────────────┐
-                     │    FoodCardService    │
-                     │  Потоковая валидация  │
-                     └───────────────────────┘
-                                 │
-                 ┌───────────────┴───────────────┐
-                 ▼                               ▼
-   ┌───────────────────────────┐   ┌───────────────────────────┐
-   │        PostgreSQL         │   │        Oracle XE          │
-   │      (Схема: pom)         │   │       (Схема: GRU)        │
-   │  Аудит обработки файлов   │   │  Бизнес-таблица:          │
-   │  pom.file, pom.unit       │   │  GRU.GRU_VISTA_TAB        │
-   │                           │   │  (FOC_STATUS = 'WAIT')    │
-   └───────────────────────────┘   └───────────────────────────┘
-                                                 │
-                                                 ▼
-                                        [ Сервис app-adapter ]
-                                        (Вычитка батчей в Kafka)
+HTTP Multipart (/api/files/upload, 8081) --+
+HTTP Raw Stream (/api/files/stream, 8081) -+
+gRPC uploadFile (9090) --------------------+--> ProcessFileService --> EnrollVisitor (построчно)
+CheckDirService (сканер spring.files.dir) -+                              |
+                                                           +--------------+--------------+
+                                                           v                             v
+                                                    PostgreSQL (pom)               Oracle (GRU)
+                                                    pom.file                       GRU.GRU_VISTA_TAB
+                                                    pom.unit                       (FOC_STATUS = 'WAIT')
+                                                    pom.unit_error
 ```
 
----
+Основные компоненты и жизненный цикл файла:
 
-## Стек технологий
+- **Входные каналы:**
+  - `FileMultipartController` (`POST /api/files/upload`) и `FileChunkedController` (`POST /api/files/stream`) проверяют уникальность имени в `pom.file` и сохраняют поток в `<data>/<yyyyMMdd>/in_progress/<filename>.in_progress` через `GenerateDirService`.
+  - `FileUploadGrpcService` принимает поток чанков `FileChunk` и по `onCompleted` передаёт собранный файл в `ProcessFileService`.
+  - `CheckDirService` по расписанию (`spring.files.scan-interval`, по умолчанию `5000` мс) сканирует каталог `spring.files.dir`, пропуская каталоги, скрытые и уже зарегистрированные в `pom.file` файлы.
+- **Валидация и сохранение (`ProcessFileService`, `EnrollVisitor`):**
+  - Последняя строка файла считывается заранее через `RandomAccessFile`, затем файл читается потоково в `UTF-8` (`Files.lines`).
+  - Проверяется имя файла по шаблону `^Z(\d{3})(\d{3})\.[A-Za-z0-9_]+_ENROLL\d+\.(\d{3})$`, заголовок (`H <yyyyMMdd> <HHmmss> IMMEDIATE` или `INTIME <yyyyMMdd> <HHmmss>`), строки тела фиксированной длины 152 символа (`fullName` `[0..100]`, `account` `[100..130]`, `operationType` `[130..132]` из `CR`/`DR`/`ZR`, `amount` `[132..152] >= 0`) и трейлер (`T <count>`) со сверкой числа строк.
+  - Валидные строки записываются в `pom.unit` (`SUCCESS`) и `GRU.GRU_VISTA_TAB` (`GruDao`: `FOC_STATUS = 'WAIT'`, `FOC_TYPE = IMMEDIATE|INTIME`, `FOC_TS = null` для `IMMEDIATE`).
+  - При успешной обработке статус `pom.file` переводится в `SUCCESS`, файл переносится в `<data>/<yyyyMMdd>/success/<filename>.success`.
+  - При ошибке валидации или техническом сбое статус `pom.file` переводится в `ERROR`, все строки файла в `GRU.GRU_VISTA_TAB` откатываются (`deleteByFileId`), ошибки фиксируются в `pom.unit_error`, файл переносится в `<data>/<yyyyMMdd>/error/<filename>.error`.
+- **Очистка каталогов (`DataCleanupService`):** при старте (`ApplicationReadyEvent`) и по `spring.files.cleanup-cron` (`0 0 1 * * ?`) удаляет суточные директории формата `yyyyMMdd` старше `spring.files.retention-days` (3 дня).
 
-* **Язык:** Java 21 (Records, Sealed Types, Pattern Matching)
-* **Фреймворк:** Spring Boot 3.3.5 (Spring Web, Spring Data JPA)
-* **RPC и сериализация:** gRPC (`io.grpc`), Protobuf 3 (`file_upload.proto`)
-* **Базы данных:**
-  * **PostgreSQL 16** (схема `pom` — аудит и единицы обработки)
-  * **Oracle Database XE 11g/19c** (схема `GRU` — финансовые записи)
-* **Миграции БД:** Liquibase (два изолированных `SpringLiquibase` бина под каждый DataSource)
-* **Сборщик:** Gradle 9.5
+Схемы и миграции Liquibase (`LiquibaseConfiguration`, автоконфигурация `spring.liquibase.enabled: false`):
 
----
+- **PostgreSQL** (`db/changelog/postgres/db.changelog-master.yaml`, служебные таблицы `databasechangelog_publisher` / `databasechangeloglock_publisher`): схема `pom`, таблицы `pom.file`, `pom.unit`, `pom.unit_error`.
+- **Oracle** (`db/changelog/oracle/db.changelog-master.yaml`): `GRU.GRU_VISTA_TAB` (`GRU_VISTA_SEQ`), `GRU.GRU_REJECT_TAB` (`GRU_REJECT_SEQ`), индексы и гранты для пользователя `ACC_APP_ADAPTER`.
 
-## Порты и сетевая архитектура
+Прикладные метрики (`PublisherMetrics`): `itone_publisher_files_total{channel,result}`, `itone_publisher_records_total{target,result}`, `itone_publisher_file_processing_seconds{result}`.
 
-Сервис разворачивается в Docker-сети `food_bridge`:
+## API и эндпоинты
 
-| Контейнер | Назначение | Порт хоста | Внутренний порт |
-| :--- | :--- | :--- | :--- |
-| **`food-card-app`** | Основное приложение | `8084` (HTTP), `9090` (gRPC) | `8081`, `9090` |
-| **`food_card_oracle`**| База данных Oracle XE | `1521` | `1521` |
-| **`food_card_postgres`**| База данных PostgreSQL | `5433` | `5432` |
+### Прикладные эндпоинты
 
----
+- **HTTP (порт `8081`, в `itone-pipeline` проброшен как `8082:8081`):**
+  - `POST /api/files/upload` (`Content-Type: multipart/form-data`, поле `file`) — приём файла; возвращает `200 OK` или `400 Bad Request` (пустой файл/имя или дубликат в `pom.file`).
+  - `POST /api/files/stream` — приём сырого потока байтов в теле запроса; обязательный заголовок `X-File-Name`. Возвращает `200 OK` или `400 Bad Request`.
+- **gRPC (порт `9090`, `grpc.server.port`):**
+  - `ru.itone.illya4gurenko.grpc.FileUploadService/uploadFile` (`file_upload.proto`) — client-streaming `FileChunk{file_name, content}` -> `UploadStatus{is_success, message, bytes_received}`.
 
-## Входные каналы приёма файлов
+### Actuator и метрики (порт `8081`)
 
-1. **Multipart HTTP:**
-   `POST /api/files/upload` (Content-Type: `multipart/form-data`, имя поля: `file`)
-2. **Raw Stream HTTP:**
-   `POST /api/files/stream` (потоковая передача байтов без буферизации в память)
-3. **gRPC канал:**
-   Порт `9090`, сервис `FileUploadService` (`UploadFileStream`)
-4. **Shared Directory Scanner:**
-   Периодическое сканирование директории `/app/input_files` каждые `SPRING_FILES_SCAN_INTERVAL` (по умолчанию 5000 мс).
+В `management.endpoints.web.exposure.include` открыты `health,info,metrics,prometheus`:
 
----
+- `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (`show-details: never`, probes включены);
+- `GET /actuator/prometheus`, `/actuator/metrics`, `/actuator/info`.
 
-## База данных и структура таблиц
+Аутентификация на HTTP и gRPC эндпоинтах не используется (сервис рассчитан на работу внутри закрытой сети контура).
 
-### 1. PostgreSQL (схема `pom`):
-* `pom.file` — реестр загруженных файлов, контрольные суммы, статус обработки.
-* `pom.unit` — строки файлов с техническими метриками.
-* `pom.unit_error` — реестр ошибок валидации строк.
+## Конфигурация
 
-### 2. Oracle (схема `GRU`):
-* **`GRU.GRU_VISTA_TAB`** — основная таблица проводок:
-  * `ID` — уникальный идентификатор записи (`NUMBER(12)`).
-  * `SYSTEMACCOUNT` — банковский счет контрагента (`VARCHAR2(32)`).
-  * `CURRENCY` — код валюты (например, `'RUB'`).
-  * `OPERATION` — тип банковской операции (`'CR'`, `'DR'`, `'ZR'`).
-  * `FOC_STATUS` — статус обработки (`WAIT`, `IN_PROCESS`, `SUCCESS`, `ERROR`).
-  * `FOC_TYPE` и `FOC_TS`:
-    * Для `IMMEDIATE` поле `FOC_TS` строго **`NULL`** (готов к немедленной вычитке адаптером).
-    * Для `INTIME` поле `FOC_TS` содержит плановое время исполнения (`FOC_TS <= SYSDATE`).
-  * `TIME_STAMP_UPDATE` — время фиксации успешного завершения обработки в адаптере (при начальной вставке всегда `NULL`).
-* **`GRU.GRU_REJECT_TAB`** — таблица брака, куда адаптер заносит отклонённые строки.
+Локальная конфигурация хранится в `src/main/resources/application.yaml`.
 
----
+Ключевые параметры и переменные окружения:
 
-## Автоматическая инициализация пользователя `ACC_APP_ADAPTER` в Oracle
+| Параметр / переменная | По умолчанию | Назначение |
+|---|---|---|
+| `server.port` | `8081` | HTTP-порт приложения и Actuator |
+| `grpc.server.port` | `9090` | Порт gRPC-сервера |
+| `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_USERNAME`, `ORACLE_PASSWORD` | `localhost`, `1521`, `gru`, `root` | Подключение `spring.datasource.oracle` (сервис `XE`) |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USERNAME`, `POSTGRES_PASSWORD` | `localhost`, `5432`, `itone_user`, `root` | Подключение `spring.datasource.postgres` (БД `itone_db`) |
+| `SPRING_FILES_DIR` (`spring.files.dir`) | `./input_files` | Входной каталог для `CheckDirService` |
+| `SPRING_FILES_DATA` (`spring.files.data`) | `./data` | Рабочий каталог суточных папок `in_progress`/`success`/`error` |
+| `SPRING_FILES_SCAN_INTERVAL` (`spring.files.scan-interval`) | `5000` | Интервал сканирования входного каталога, мс |
+| `spring.files.retention-days` | `3` | Срок хранения суточных каталогов в днях |
+| `spring.files.cleanup-cron` | `"0 0 1 * * ?"` | Расписание очистки каталогов |
+| `TRACING_ENABLED`, `TRACING_SAMPLING_PROBABILITY` | `true`, `1.0` | Настройка OpenTelemetry-трейсинга |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | `http://localhost:4318/v1/traces` | OTLP HTTP-эндпоинт для отправки спанов |
 
-Для работы сервиса `app-adapter` и корректного наката Liquibase-миграции с грантами (`003-gru-indexes-grants.sql`), пользователь **`ACC_APP_ADAPTER` создается автоматически** при первом и каждом последующем запуске контейнера `food_card_oracle`.
+Интеграция с `sys-config-server` реализована в `ConfigServerEnvironmentPostProcessor` (подключён через `META-INF/spring.factories`). Приоритет: переменные окружения ОС (`systemEnvironment`) > `sys-config-server` > локальные файлы конфигурации.
 
-Это обеспечивается скриптом [`oracle-init/01-init-users.sql`](file:///d:/gpb_task/app-publisher/oracle-init/01-init-users.sql), который смонтирован в системные каталоги инициализации контейнера:
-* `/container-entrypoint-initdb.d` (выполняется при первичной инициализации новой базы).
-* `/container-entrypoint-startdb.d` (выполняется при каждом последующем старте контейнера).
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `SYS_CONFIG_ENABLED` | `false` | Включение загрузки из `sys-config-server` |
+| `SYS_CONFIG_SERVER_URL` | `http://sys-config-server:8080` | Базовый URL конфиг-сервера |
+| `SYS_CONFIG_APPLICATION` | `app-publisher` | Имя приложения |
+| `SYS_CONFIG_PROFILE` | `docker` | Профиль конфигурации |
+| `SYS_CONFIG_RETRIES` | `10` | Количество попыток при старте |
+| `SYS_CONFIG_RETRY_DELAY_MS` | `3000` | Пауза между попытками, мс |
+| `SYS_CONFIG_FAIL_FAST` | `true` | Прерывать запуск при недоступности конфиг-сервера |
 
-Скрипт идемпотентно проверяет наличие пользователя `ACC_APP_ADAPTER`, создает его с паролем `root`, квотой `UNLIMITED` на tablespace `USERS` и выдает необходимые привилегии (`CREATE SESSION`, `CREATE TABLE`, `CREATE SEQUENCE`, `CONNECT`, `RESOURCE`), поэтому **никаких ручных действий в SQL*Plus выполнять не требуется**.
+Логирование (`src/main/resources/file-logback.xml`): каталог задаётся свойством `app-publisher.dynamic.log.path` (`./logs`), вывод в консоль и ротируемый файл `app.log` (25 MB, 3 дня, лимит 1 GB). Формат:
 
----
+```text
+%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n
+```
 
-## Пошаговая инструкция по запуску с нуля (Clone & Run Guide)
+## Локальный запуск
 
-### Шаг 1. Клонирование репозитория
+Требуется **JDK 21** и Docker (для локальных контейнеров PostgreSQL и Oracle XE).
+
+1. Поднять локальные БД из `docker-compose.yml` репозитория:
+
 ```bash
-git clone https://github.com/illyagurenko/app-publisher
-cd app-publisher
-```
-
-### Шаг 2. Настройка переменных окружения (`.env`)
-Создайте файл `.env` в корне проекта (или скопируйте из `.env.example`):
-```bash
-cp .env.example .env
-```
-Пример содержимого `.env`:
-```properties
-# Директория обмена входными файлами
-SHARED_EXCHANGE_DIR=./input_files
-
-# Порт PostgreSQL для Publisher на хосте (разведен с changer: 5432)
-POSTGRES_PORT=5433
-```
-
-### Шаг 3. Создание Docker-сети
-Создайте общую сеть `food_bridge`:
-```bash
-docker network create food_bridge
-```
-
-### Шаг 4. Запуск баз данных (Oracle и PostgreSQL)
-```bash
-docker compose up -d oracle postgres
-```
-Дождитесь перехода Oracle в статус Healthy (обычно 30–60 секунд):
-```bash
+docker compose up -d postgres oracle
 docker compose ps
 ```
-*При старте контейнера `food_card_oracle` пользователь `ACC_APP_ADAPTER` и права для `GRU` создаются автоматически.*
 
-### Шаг 5. Сборка приложения через Gradle
-* **Для Windows (PowerShell / CMD):**
-  ```powershell
-  .\gradlew.bat clean build -x test
-  ```
-* **Для Linux / macOS:**
-  ```bash
-  ./gradlew clean build -x test
-  ```
+Дождаться перехода обоих контейнеров в статус `healthy` (Oracle стартует 30–60 секунд). Миграция `003-gru-indexes-grants.sql` выдаёт права пользователю `ACC_APP_ADAPTER`; при автономном запуске без init-скрипта `itone-pipeline` создайте этого пользователя в Oracle заранее, если его ещё нет.
 
-### Шаг 6. Сборка Docker-образа и запуск сервиса
+2. Создать входной каталог, если он отсутствует:
+
 ```bash
-docker compose build app
-docker compose up -d app
+mkdir -p input_files
 ```
 
-### Шаг 7. Проверка работоспособности
-1. **Просмотр логов запуска и выполнения миграций Liquibase:**
-   ```bash
-   docker logs -f food-card-app
-   ```
-   В логах должно отобразиться успешное применение ченджсетов Liquibase для Oracle и PostgreSQL, а также запуск Tomcat на порту `8081` и gRPC на порту `9090`.
+3. Запуск через Gradle:
 
-2. **Проверка через SQL в Oracle:**
-   ```bash
-   docker exec -it food_card_oracle sqlplus gru/root@//localhost:1521/XE
-   ```
-   ```sql
-   SELECT TABLE_NAME FROM USER_TABLES;
-   -- Должны присутствовать: GRU_VISTA_TAB, GRU_REJECT_TAB, DATABASECHANGELOG
-   ```
+```bash
+./gradlew bootRun
+```
+
+Windows PowerShell:
+
+```powershell
+.\gradlew.bat bootRun
+```
+
+4. Альтернатива — сборка и запуск `bootJar`:
+
+```bash
+./gradlew clean bootJar -x test
+java -jar build/libs/app-publisher-0.0.1-SNAPSHOT.jar
+```
+
+Или запуск вместе с приложением в Docker:
+
+```bash
+docker compose up -d --build
+```
+
+5. Проверка health и метрик:
+
+```bash
+curl http://localhost:8081/actuator/health
+curl http://localhost:8081/actuator/prometheus
+```
+
+## Тестирование
+
+Требуется **JDK 21**.
+
+Unit-тесты (`src/test/java`, автоматически формируется отчёт JaCoCo в `build/reports/jacoco`):
+
+```bash
+./gradlew test
+```
+
+Windows PowerShell:
+
+```powershell
+.\gradlew.bat test
+```
+
+Интеграционные тесты (`src/integrationTest/java`: `ContextLoadsTest`, `MultipartTest`, `ChunkedTest`, `GrpcTest`, `SystemDirTest`) используют Testcontainers (`postgres:16-alpine` и `gvenzl/oracle-xe:11-slim`) и требуют запущенного Docker:
+
+```bash
+./gradlew integrationTest
+```
+
+Windows PowerShell:
+
+```powershell
+.\gradlew.bat integrationTest
+```
