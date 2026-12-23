@@ -18,6 +18,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 
+/**
+ * Сервис фоновой очистки устаревших суточных каталогов с обработанными файлами.
+ */
 @Slf4j
 @Service
 @EnableScheduling
@@ -33,9 +36,8 @@ public class DataCleanupService {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     /**
-     * Ежедневная фоновая задача удаления устаревших рабочих каталогов с файлами.
-     * Сканирует директорию хранения, парсит имена папок формата yyyyMMdd и удаляет
-     * те, чья дата старше заданного периода хранения retentionDays.
+     * Удаляет рабочие каталоги формата yyyyMMdd, дата которых старше настроенного срока хранения.
+     * Выполняется при старте приложения и по расписанию cron.
      */
     @EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     @Scheduled(cron = "${spring.files.cleanup-cron}")
@@ -47,7 +49,8 @@ public class DataCleanupService {
         }
 
         LocalDate cutoffDate = LocalDate.now().minusDays(retentionDays);
-        log.info("start clean dir {} days ago", cutoffDate.format(DATE_FORMAT));
+        log.info("Starting cleanup of expired data directories: baseDir={}, cutoffDate={}",
+                dataBasePath, cutoffDate.format(DATE_FORMAT));
 
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(baseDir)) {
             for (Path path : stream) {
@@ -62,21 +65,21 @@ public class DataCleanupService {
                         LocalDate folderDate = LocalDate.parse(folderName, DATE_FORMAT);
 
                         if (folderDate.isBefore(cutoffDate)) {
-                            log.info("delete old data: {}", path);
+                            log.info("Deleting expired data directory: path={}", path);
                             boolean deleted = FileSystemUtils.deleteRecursively(path);
                             if (deleted) {
-                                log.info("dir {} success delete", folderName);
+                                log.info("Deleted expired data directory: folder={}", folderName);
                             } else {
-                                log.warn("error delete {}", folderName);
+                                log.warn("Failed to delete expired data directory: folder={}", folderName);
                             }
                         }
                     } catch (DateTimeParseException e) {
-                        log.debug("dir {} not correct", folderName);
+                        log.debug("Skipping directory with invalid date name: folder={}", folderName);
                     }
                 }
             }
         } catch (IOException e) {
-            log.error("tech error: {}", dataBasePath, e);
+            log.error("Failed to scan data directory during cleanup: baseDir={}", dataBasePath, e);
         }
     }
 }

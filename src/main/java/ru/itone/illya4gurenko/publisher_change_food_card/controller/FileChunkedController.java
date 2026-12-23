@@ -3,7 +3,6 @@ package ru.itone.illya4gurenko.publisher_change_food_card.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -17,24 +16,22 @@ import ru.itone.illya4gurenko.publisher_change_food_card.service.ProcessFileServ
 import java.io.IOException;
 import java.nio.file.Path;
 
+/**
+ * REST-контроллер для приёма файлов в виде прямого HTTP-потока байтов.
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/files")
 @RequiredArgsConstructor
 public class FileChunkedController {
+
     private final ProcessFileService processFileService;
     private final GenerateDirService generateDirService;
     private final PomDao pomDao;
+
     /**
-     * Принимает файл через прямой потоковый HTTP POST-запрос
-     * Проверяет наличие обязательного заголовка с именем файла и отсутствие дубликатов в БД.
-     * Потоково сохраняет файл во временную директорию in_progress и передает его на обработку.
-     *
-     * @param headerFilename имя файла из заголовка X-File-Name.
-     * @param altFilename    альтернативное имя файла из заголовка filename.
-     * @param request        объект HTTP-запроса, содержащий входной поток байтов.
-     * @return HTTP 200 с отчетом об успехе или HTTP 400 при дубликатах/некорректных заголовках.
-     * @throws IOException при ошибках ввода-вывода при чтении потока.
+     * Принимает файл через прямой потоковый HTTP POST-запрос, проверяет заголовки и отсутствие дубликата в БД.
+     * Сохраняет поток во временный каталог in_progress и передаёт файл в сервис обработки.
      */
     @PostMapping(value = "/stream")
     public ResponseEntity<String> uploadChunkedStream(
@@ -44,21 +41,21 @@ public class FileChunkedController {
 
         String filename = headerFilename != null ? headerFilename : altFilename;
         if (pomDao.existsByFilename(filename)) {
-            log.warn("file: {} is exist in db", filename);
+            log.warn("File already exists in database: filename={}", filename);
             return ResponseEntity.badRequest().body("File " + filename + " already processed");
         }
         if (filename == null || filename.isBlank()) {
-            log.warn("empty name");
+            log.warn("Received chunked stream upload with empty filename, generating fallback name");
             filename = "received_stream_file_" + System.currentTimeMillis();
         }
         if (headerFilename == null || headerFilename.isBlank()) {
-            log.warn("empty headers");
+            log.warn("Missing required header X-File-Name in chunked stream upload");
             return ResponseEntity.badRequest().body("Header 'X-File-Name' is required");
         }
 
         Path inProgressPath = generateDirService.readStreamInprogress(request.getInputStream(), filename);
         processFileService.process(inProgressPath, PublisherMetrics.CHANNEL_CHUNKED);
-        log.info("file: {} success chunked get", filename);
+        log.info("Chunked stream file processed successfully: filename={}", filename);
         return ResponseEntity.ok("Stream file processed successfully: " + filename);
     }
 }

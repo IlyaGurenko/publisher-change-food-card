@@ -1,5 +1,8 @@
 package ru.itone.illya4gurenko.publisher_change_food_card.config;
 
+/**
+ * Утилитный класс с константами типов строк, каталогов обработки, значений GRU и кодов ошибок валидации.
+ */
 public class ConstantsUtils {
     // типы строк
     public static final String POM_TYPE_HEADER = "101";

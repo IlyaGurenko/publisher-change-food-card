@@ -7,9 +7,15 @@ import org.springframework.context.annotation.Configuration;
 
 import javax.sql.DataSource;
 
+/**
+ * Конфигурация миграций Liquibase для баз данных Oracle и PostgreSQL.
+ */
 @Configuration
 public class LiquibaseConfiguration {
 
+    /**
+     * Создаёт бин Liquibase для выполнения миграций схемы Oracle.
+     */
     @Bean
     public SpringLiquibase oracleLiquibase(
             @Qualifier("oracleDataSource") DataSource dataSource) {
@@ -22,6 +28,9 @@ public class LiquibaseConfiguration {
         return liquibase;
     }
 
+    /**
+     * Создаёт бин Liquibase для выполнения миграций схемы PostgreSQL с отдельными служебными таблицами.
+     */
     @Bean
     public SpringLiquibase postgresLiquibase(
             @Qualifier("postgresDataSource") DataSource dataSource) {

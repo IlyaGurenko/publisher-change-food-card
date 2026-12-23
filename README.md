@@ -1,4 +1,4 @@
-# Food-card Service (Publisher)
+# app-publisher (Food-card Service)
 
 Сервис высокоскоростного приёма, потоковой валидации и сохранения банковских файлов с фиксацией аудита обработки в PostgreSQL и загрузкой бизнес-проводок в Oracle (`GRU.GRU_VISTA_TAB`).
 
@@ -106,7 +106,7 @@
 
 Для работы сервиса `app-adapter` и корректного наката Liquibase-миграции с грантами (`003-gru-indexes-grants.sql`), пользователь **`ACC_APP_ADAPTER` создается автоматически** при первом и каждом последующем запуске контейнера `food_card_oracle`.
 
-Это обеспечивается скриптом [`oracle-init/01-init-users.sql`](file:///d:/gpb_task/publisher-change-food-card/oracle-init/01-init-users.sql), который смонтирован в системные каталоги инициализации контейнера:
+Это обеспечивается скриптом [`oracle-init/01-init-users.sql`](file:///d:/gpb_task/app-publisher/oracle-init/01-init-users.sql), который смонтирован в системные каталоги инициализации контейнера:
 * `/container-entrypoint-initdb.d` (выполняется при первичной инициализации новой базы).
 * `/container-entrypoint-startdb.d` (выполняется при каждом последующем старте контейнера).
 
@@ -118,8 +118,8 @@
 
 ### Шаг 1. Клонирование репозитория
 ```bash
-git clone https://github.com/illyagurenko/publisher-change-food-card
-cd publisher-change-food-card
+git clone https://github.com/illyagurenko/app-publisher
+cd app-publisher
 ```
 
 ### Шаг 2. Настройка переменных окружения (`.env`)

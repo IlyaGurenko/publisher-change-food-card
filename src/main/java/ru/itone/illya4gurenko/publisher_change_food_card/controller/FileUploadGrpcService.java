@@ -17,6 +17,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+/**
+ * gRPC-сервис для потокового приёма файлов частями и запуска их обработки.
+ */
 @Slf4j
 @GrpcService
 @RequiredArgsConstructor
@@ -26,12 +29,8 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
     private final GenerateDirService generateDirService;
 
     /**
-     * Реализует RPC-метод приёма файла по gRPC.
-     * Принимает поток чанков FileChunk, собирает их на диск
-     * и по завершении передачи запускает обработку файлов.
-     *
-     * @param responseObserver наблюдатель ответа для отправки итогового статуса UploadStatus.
-     * @return входной поток StreamObserver для приёма чанков от клиента.
+     * Реализует RPC-метод потокового приёма файла по gRPC.
+     * Записывает входящие чанки на диск и по завершении потока запускает обработку файла.
      */
     @Override
     public StreamObserver<FileChunk> uploadFile(StreamObserver<UploadStatus> responseObserver) {
@@ -42,13 +41,15 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
             private OutputStream outputStream;
             private long totalBytesReceived = 0;
 
-            // вызывается когда приходит чанк(поток байтов)
+            /**
+             * Принимает очередной чанк файла и дописывает его в файл рабочего каталога.
+             */
             @Override
             public void onNext(FileChunk fileChunk) {
-                try{
-                    if(outputStream == null){
+                try {
+                    if (outputStream == null) {
                         filename = fileChunk.getFileName();
-                        log.info("get grpc-chunk for file: {}", filename);
+                        log.info("Started receiving gRPC file stream: filename={}", filename);
 
                         Path todayDir = generateDirService.createDir();
                         inProgressPath = todayDir.resolve(ConstantsUtils.DIR_IN_PROGRESS)
@@ -61,16 +62,17 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
                     totalBytesReceived += bytes.length;
 
                 } catch (IOException e) {
-                    log.error("error write chunk");
+                    log.error("Failed to write gRPC file chunk: filename={}", filename, e);
                     onError(e);
                 }
-
             }
 
-            // если оборвано соединение
+            /**
+             * Обрабатывает ошибку gRPC-потока, закрывает выходной поток и возвращает клиенту неуспешный статус.
+             */
             @Override
             public void onError(Throwable t) {
-                log.error("error grpc process file '{}': {}", filename, t.getMessage());
+                log.error("gRPC upload stream failed: filename={}", filename, t);
                 closeStreamQuietly();
 
                 UploadStatus status = UploadStatus.newBuilder()
@@ -83,10 +85,12 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
                 responseObserver.onCompleted();
             }
 
-            // все чанки переданы
+            /**
+             * Завершает приём gRPC-потока, запускает обработку собранного файла и отправляет итоговый статус клиенту.
+             */
             @Override
             public void onCompleted() {
-                log.info("gRPC stream end. get {} byte for file '{}'", totalBytesReceived, filename);
+                log.info("Finished receiving gRPC file stream: filename={}, bytesReceived={}", filename, totalBytesReceived);
                 closeStreamQuietly();
 
                 try {
@@ -102,7 +106,7 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
                     responseObserver.onCompleted();
 
                 } catch (Exception e) {
-                    log.error("error process file: {}", filename, e);
+                    log.error("Failed to process gRPC uploaded file: filename={}", filename, e);
 
                     UploadStatus status = UploadStatus.newBuilder()
                             .setIsSuccess(false)
@@ -115,13 +119,16 @@ public class FileUploadGrpcService extends FileUploadServiceGrpc.FileUploadServi
                 }
             }
 
+            /**
+             * Сбрасывает буфер и безопасно закрывает поток записи файла.
+             */
             private void closeStreamQuietly() {
                 if (outputStream != null) {
                     try {
                         outputStream.flush();
                         outputStream.close();
                     } catch (Exception e) {
-                        log.error("error input stream", e);
+                        log.error("Failed to close output stream: filename={}", filename, e);
                     }
                 }
             }

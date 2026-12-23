@@ -20,6 +20,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
+
+/**
+ * Сервис полного жизненного цикла потоковой валидации, сохранения и маршрутизации файлов.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -32,10 +36,7 @@ public class ProcessFileService {
     private final PublisherMetrics publisherMetrics;
 
     /**
-     * Обрабатывает файл и учитывает канал поступления.
-     *
-     * @param path    путь к файлу
-     * @param channel {@code grpc}, {@code multipart}, {@code chunked} или {@code scan}
+     * Запускает обработку файла с фиксацией метрик по каналу поступления и длительности выполнения.
      */
     public void process(Path path, String channel) throws IOException {
         Timer.Sample sample = publisherMetrics.startFileProcessing();
@@ -50,29 +51,20 @@ public class ProcessFileService {
     }
 
     /**
-     * Главный координирующий метод жизненного цикла обработки файла:
-     * 1 Проверяет отсутствие дубликата в БД POM.
-     * 2 Переносит файл в in_progress, если он поступил из каталога.
-     * 3 Предварительно вычитывает последнюю строку через RandomAccessFile.
-     * 4 Запускает построчную обработку реестра через паттерн EnrollVisitor.
-     * 5 Обновляет финальные статусы в БД и перемещает файл в success или error.
-     *
-     * @param path путь к обрабатываемому файлу.
-     * @throws FileProcessingException при фатальных технических сбоях или повторной обработке.
-     * @throws FileValidationException при обнаружении ошибок в структуре файла.
+     * Выполняет проверку дубликатов, построчный разбор через EnrollVisitor, обновление статусов в БД и перенос файла.
+     * При ошибке валидации или техническом сбое откатывает записи Oracle и перемещает файл в каталог error.
      */
     private void processInternal(Path path) throws IOException {
         String filename = path.getFileName().toString().replace(ConstantsUtils.POINT_IN_PROGRESS, "");
         if (pomDao.existsByFilename(filename)) {
-            log.warn("file exist in db: {}", filename);
+            log.warn("File already exists in database: filename={}", filename);
             throw new FileProcessingException("file already exist");
         }
         Path inProgressPath = null;
         EnrollVisitor visitor = null;
 
-        try{
-            log.info("start process file: {}", filename);
-            //если он с контроллеров
+        try {
+            log.info("Started processing file: filename={}", filename);
             if (path.getFileName().toString().endsWith(ConstantsUtils.POINT_IN_PROGRESS)) {
                 inProgressPath = path;
             } else {
@@ -81,31 +73,32 @@ public class ProcessFileService {
             String fullPathDir = inProgressPath.getParent().toAbsolutePath().toString();
             String lastLine = readLastLine(inProgressPath);
             if (lastLine == null || lastLine.isBlank()) {
-                log.warn("error empty last line in: {}", filename);
+                log.warn("File or trailer line is empty: filename={}", filename);
                 throw new FileProcessingException("file or trailer empty");
             }
-            visitor = new EnrollVisitor(pomDao, gruDao,lastLine, fullPathDir, filename);
+            visitor = new EnrollVisitor(pomDao, gruDao, lastLine, fullPathDir, filename);
             try (Stream<String> lines = Files.lines(inProgressPath, StandardCharsets.UTF_8)) {
                 lines.forEach(visitor::visit);
             }
             pomDao.updateFileStatus(visitor.getFileEntity(), FileStatus.SUCCESS, null);
             generateDirService.moveToSuccess(inProgressPath, filename);
-            log.info("file: {} move in success", filename);
+            log.info("File processed successfully: filename={}", filename);
         } catch (FileValidationException e) {
-            log.warn("Validation failed for file {}: {}", filename, e.getMessage());
+            log.warn("File validation failed: filename={}, reason={}", filename, e.getMessage());
             if (visitor != null && visitor.getFileEntity() != null) {
                 Long fileId = visitor.getFileEntity().getId();
                 String errorMsg = "technical error: " + e.getMessage();
                 if (errorMsg.length() > 100) {
                     errorMsg = errorMsg.substring(0, 100);
                 }
-                pomDao.updateFileStatus(visitor.getFileEntity(), FileStatus.ERROR, errorMsg);                gruVistaTabRepository.deleteByFileId(fileId);
+                pomDao.updateFileStatus(visitor.getFileEntity(), FileStatus.ERROR, errorMsg);
+                gruVistaTabRepository.deleteByFileId(fileId);
             }
             moveToErrorQuietly(inProgressPath, filename);
             throw e;
 
         } catch (Exception e) {
-            log.error("technical error processing file {}: {}", filename, e.getMessage(), e);
+            log.error("Technical error while processing file: filename={}", filename, e);
             if (visitor != null && visitor.getFileEntity() != null) {
                 Long fileId = visitor.getFileEntity().getId();
                 String errorMsg = "technical error: " + e.getMessage();
@@ -119,23 +112,23 @@ public class ProcessFileService {
             throw e;
         }
     }
+
     /**
-     * Безопасно перемещает файл в каталог error, подавляя исключения,
-     * чтобы не маскировать первоначальную ошибку обработки.
-     *
-     * @param inProgressPath путь к файлу в рабочей папке.
-     * @param filename       имя файла.
+     * Перемещает файл в каталог error, подавляя ошибки ввода-вывода, чтобы не скрыть исходное исключение.
      */
     private void moveToErrorQuietly(Path inProgressPath, String filename) {
         if (inProgressPath != null && Files.exists(inProgressPath)) {
             try {
                 generateDirService.moveToError(inProgressPath, filename);
             } catch (IOException e) {
-                log.error("failed to move file to error dir: {}", filename, e);
+                log.error("Failed to move file to error directory: filename={}", filename, e);
             }
         }
     }
 
+    /**
+     * Считывает последнюю непустую строку файла с конца с использованием RandomAccessFile.
+     */
     private String readLastLine(Path path) throws IOException {
         try (RandomAccessFile fileHandler = new RandomAccessFile(path.toFile(), "r")) {
             long fileLength = fileHandler.length() - 1;
@@ -148,12 +141,12 @@ public class ProcessFileService {
                 fileHandler.seek(filePointer);
                 int readByte = fileHandler.readByte();
 
-                if (readByte == 0xA) { // символ \n
+                if (readByte == 0xA) {
                     if (filePointer == fileLength) {
-                        continue; // пропускаем завершающий перенос строки
+                        continue;
                     }
                     break;
-                } else if (readByte == 0xD) { // символ \r
+                } else if (readByte == 0xD) {
                     if (filePointer == fileLength - 1) {
                         continue;
                     }

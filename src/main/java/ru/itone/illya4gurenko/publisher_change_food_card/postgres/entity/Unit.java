@@ -6,9 +6,12 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.util.List;
 import java.time.LocalDateTime;
+import java.util.List;
 
+/**
+ * JPA-сущность отдельной строки входного файла в таблице pom.unit базы данных PostgreSQL.
+ */
 @Entity
 @Table(name = "unit", schema = "pom")
 @Getter

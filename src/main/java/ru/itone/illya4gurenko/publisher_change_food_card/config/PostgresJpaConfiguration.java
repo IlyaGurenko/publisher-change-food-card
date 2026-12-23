@@ -16,6 +16,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Конфигурация JPA и менеджера транзакций для работы с сущностями базы данных PostgreSQL.
+ */
 @Configuration
 @EnableTransactionManagement
 @EnableJpaRepositories(
@@ -25,6 +28,9 @@ import java.util.Objects;
 )
 public class PostgresJpaConfiguration {
 
+    /**
+     * Создаёт фабрику EntityManager для сущностей PostgreSQL после выполнения миграций Liquibase.
+     */
     @Bean
     @DependsOn("postgresLiquibase")
     public LocalContainerEntityManagerFactoryBean postgresEntityManagerFactory(
@@ -58,6 +64,9 @@ public class PostgresJpaConfiguration {
                 .build();
     }
 
+    /**
+     * Создаёт менеджер транзакций JPA для базы данных PostgreSQL.
+     */
     @Bean
     public PlatformTransactionManager postgresTransactionManager(
             @Qualifier("postgresEntityManagerFactory") LocalContainerEntityManagerFactoryBean postgresEntityManagerFactory) {

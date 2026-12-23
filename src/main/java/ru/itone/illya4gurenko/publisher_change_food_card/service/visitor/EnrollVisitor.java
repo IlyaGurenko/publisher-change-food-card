@@ -21,46 +21,41 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+/**
+ * Построчный обработчик и валидатор файлов реестра зачислений по паттерну Visitor.
+ * Фиксирует аудит строк в PostgreSQL и сохраняет валидные проводки в Oracle.
+ */
 @Slf4j
 public class EnrollVisitor implements Visitor {
-    // форматы дат и времени
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HHmmss");
-    // паттерны шапки и подвала
     private static final Pattern TITLE_FILE_PATTERN = Pattern.compile("^Z(\\d{3})(\\d{3})\\.[A-Za-z0-9_]+_ENROLL\\d+\\.(\\d{3})$");
     private static final Pattern HEADER_IMMEDIATE = Pattern.compile("^H\\s(\\d{8})\\s(\\d{6})\\s(IMMEDIATE)\\s*$");
     private static final Pattern HEADER_INTIME = Pattern.compile("^H\\s(\\d{8})\\s(\\d{6})\\s(INTIME)\\s(\\d{8})\\s(\\d{6})$");
     private static final Pattern TRAILER_PATTERN = Pattern.compile("^T\\s+(\\d+)\\s*$");
-    // DAO
+
     private final PomDao pomDao;
     private final GruDao gruDao;
-    // данные файла
+
     @Getter
     private File fileEntity;
     private final String lastRow;
     private final String fullPathDir;
     private final String filename;
-    // флаги валидности
+
     private boolean isSaveFile = false;
     private boolean isValidFilename = false;
     private boolean isValidHeader = false;
     private boolean isValidTrailer = false;
     private boolean hasAnyError = false;
-    // первая и последняя строка
+
     private Header header;
     private Trailer trailer;
-    // количество строк
     private int countRows = 0;
 
-
     /**
-     * Конструктор инициализации состояния парсера файла.
-     *
-     * @param pomDao      DAO для фиксации аудита в PostgreSQL.
-     * @param gruDao      DAO для сохранения проводок в Oracle.
-     * @param lastRow     текст последней строки файла.
-     * @param fullPathDir путь к каталогу нахождения файла.
-     * @param filename    имя обрабатываемого файла.
+     * Инициализирует состояние построчного парсера и валидатора для конкретного входного файла.
      */
     public EnrollVisitor(PomDao pomDao, GruDao gruDao, String lastRow, String fullPathDir, String filename) {
         this.pomDao = pomDao;
@@ -71,15 +66,8 @@ public class EnrollVisitor implements Visitor {
     }
 
     /**
-     * Построчно маршрутизирует входящую строку реестра:
-     * 1 При первом вызове инициализирует и валидирует файл в БД.
-     * 2 Первую строку отправляет в обработчик заголовка.
-     * 3 Последнюю строку отправляет в обработчик трейлера.
-     * 4 Промежуточные строки передает в парсер тела.
-     *
-     * @param o строка файла.
-     * @throws IllegalArgumentException если на вход передана не строка.
-     * @throws FileValidationException при обнаружении нарушений формата файла.
+     * Маршрутизирует очередную строку файла в обработчик заголовка, тела или трейлера.
+     * При первом вызове регистрирует файл в БД, а при наличии ошибок валидации завершает обработку исключением.
      */
     @Override
     public void visit(Object o) {
@@ -106,10 +94,11 @@ public class EnrollVisitor implements Visitor {
             return;
         }
         processBody(str);
-
     }
 
-    // save File in db
+    /**
+     * Валидирует имя файла, сохраняет запись о файле в БД POM и предварительно проверяет формат трейлера.
+     */
     private void saveFile() {
         String sender = null;
         String julianDate = null;
@@ -117,46 +106,50 @@ public class EnrollVisitor implements Visitor {
         Matcher titleMatcher = TITLE_FILE_PATTERN.matcher(filename);
         if (titleMatcher.matches()) {
             isValidFilename = true;
-            log.info("title: {} is valid", filename);
+            log.info("Validated filename format: filename={}", filename);
             sender = titleMatcher.group(1) + " " + titleMatcher.group(2);
             julianDate = titleMatcher.group(3);
         } else {
             isValidFilename = false;
-            hasAnyError  = true;
-            log.warn("title: {} is invalid", filename);
+            hasAnyError = true;
+            log.warn("Invalid filename format: filename={}", filename);
         }
 
         fileEntity = pomDao.saveFile(filename, fullPathDir, sender, julianDate);
 
-        // чтоб зря боди не парсить
         Trailer preCheckTrailer = parseTrailer(lastRow);
         if (preCheckTrailer == null) {
             isValidTrailer = false;
-            hasAnyError  = true;
+            hasAnyError = true;
         } else {
             isValidTrailer = true;
         }
         isSaveFile = true;
     }
-    // Парсеры и обработчики всех типов строк
-    // Header
+
+    /**
+     * Разбирает строку заголовка и фиксирует результат её валидации в таблицах POM.
+     */
     private void processHeader(String line) {
         header = parseHeader(line);
 
         if (header != null) {
             isValidHeader = true;
-            log.debug("header success parse type: {}, data: {}", header.getProcType(), header.getFocTimestamp());
+            log.debug("Parsed file header successfully: filename={}, procType={}, focTimestamp={}",
+                    filename, header.getProcType(), header.getFocTimestamp());
             pomDao.saveUnit(fileEntity, ConstantsUtils.POM_TYPE_HEADER, FileStatus.SUCCESS, line, null);
-
         } else {
             isValidHeader = false;
-            hasAnyError  = true;
-            log.warn("invalid header: {}", line);
+            hasAnyError = true;
+            log.warn("Invalid file header: filename={}, line={}", filename, line);
             Unit unit = pomDao.saveUnit(fileEntity, ConstantsUtils.POM_TYPE_HEADER, FileStatus.ERROR, line, ConstantsUtils.MSG_INVALID_HEADER);
             pomDao.saveUnitError(fileEntity, unit, line, List.of(new ValidationError(ConstantsUtils.ERR_CODE_HEADER, ConstantsUtils.MSG_INVALID_HEADER)));
         }
     }
 
+    /**
+     * Парсит строку заголовка формата IMMEDIATE или INTIME в DTO Header.
+     */
     private Header parseHeader(String line) {
         Matcher immediateMatcher = HEADER_IMMEDIATE.matcher(line);
         if (immediateMatcher.matches()) {
@@ -171,20 +164,22 @@ public class EnrollVisitor implements Visitor {
         return null;
     }
 
-    // Trailer
+    /**
+     * Проверяет строку трейлера и сверяет заявленное количество строк тела с фактическим.
+     */
     private void processTrailer(String line) {
         trailer = parseTrailer(line);
         boolean isCountEquals = trailer != null && trailer.getDeclaredCount() == countRows;
 
         if (isCountEquals) {
             isValidTrailer = true;
-            log.debug("trailer success parse count: {}", trailer.getDeclaredCount());
-
+            log.debug("Parsed file trailer successfully: filename={}, declaredCount={}",
+                    filename, trailer.getDeclaredCount());
             pomDao.saveUnit(fileEntity, ConstantsUtils.POM_TYPE_TRAILER, FileStatus.SUCCESS, line, null);
         } else {
             isValidTrailer = false;
             hasAnyError = true;
-            log.warn("invalid trailer: {}", line);
+            log.warn("Invalid file trailer: filename={}, line={}, actualRows={}", filename, line, countRows);
             String errorMsg = !isCountEquals
                     ? ConstantsUtils.MSG_INVALID_COUNT_ROWS
                     : ConstantsUtils.MSG_INVALID_TRAILER;
@@ -193,6 +188,9 @@ public class EnrollVisitor implements Visitor {
         }
     }
 
+    /**
+     * Парсит строку трейлера в DTO Trailer с извлечением заявленного количества записей.
+     */
     private Trailer parseTrailer(String line) {
         if (line == null) return null;
         Matcher matcher = TRAILER_PATTERN.matcher(line.trim());
@@ -207,12 +205,14 @@ public class EnrollVisitor implements Visitor {
         return null;
     }
 
-    // Body
+    /**
+     * Обрабатывает строку тела файла, фиксируя ошибки в POM либо сохраняя валидную проводку в Oracle.
+     */
     private void processBody(String line) {
         countRows++;
 
         if (!isValidFilename || !isValidHeader || !isValidTrailer) {
-            String errorMsg = !isValidFilename ? ConstantsUtils.MSG_INVALID_FILENAME: ConstantsUtils.MSG_AUTO_INVALID;
+            String errorMsg = !isValidFilename ? ConstantsUtils.MSG_INVALID_FILENAME : ConstantsUtils.MSG_AUTO_INVALID;
             Unit unit = pomDao.saveUnit(fileEntity, ConstantsUtils.POM_TYPE_BODY, FileStatus.ERROR, line, errorMsg);
             pomDao.saveUnitError(fileEntity, unit, line, List.of(new ValidationError(ConstantsUtils.ERR_CODE_AUTO_INVALID, errorMsg)));
             return;
@@ -223,12 +223,12 @@ public class EnrollVisitor implements Visitor {
 
         if (!errors.isEmpty() || body == null) {
             hasAnyError = true;
-            log.warn("body: {}, has error: {}",line, errors);
+            log.warn("Invalid body line: filename={}, row={}, errors={}", filename, countRows, errors);
             String firstErrorMsg = errors.isEmpty() ? ConstantsUtils.MSG_BODY_INVALID : errors.getFirst().message();
             Unit unit = pomDao.saveUnit(fileEntity, ConstantsUtils.POM_TYPE_BODY, FileStatus.ERROR, line, firstErrorMsg);
             pomDao.saveUnitError(fileEntity, unit, line, errors);
         } else {
-            log.debug("line: {} is valid", line);
+            log.debug("Validated body line: filename={}, row={}", filename, countRows);
             Unit unit = pomDao.saveUnit(fileEntity, ConstantsUtils.POM_TYPE_BODY, FileStatus.SUCCESS, line, null);
             gruDao.save(
                     body.getAccount(),
@@ -242,6 +242,9 @@ public class EnrollVisitor implements Visitor {
         }
     }
 
+    /**
+     * Разбирает строку тела фиксированной длины 152 символа и собирает обнаруженные ошибки валидации.
+     */
     private Body parseBody(String line, List<ValidationError> errors) {
         if (line == null || line.length() != 152) {
             errors.add(new ValidationError(ConstantsUtils.ERR_CODE_BODY_LEN, "length != 152 chars"));

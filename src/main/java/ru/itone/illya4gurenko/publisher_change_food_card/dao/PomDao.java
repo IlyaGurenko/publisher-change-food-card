@@ -16,17 +16,22 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/**
+ * DAO-компонент для ведения аудита файлов, строк и ошибок валидации в схеме POM базы данных PostgreSQL.
+ */
 @Repository
 @RequiredArgsConstructor
 public class PomDao {
+
     private final FileRepository fileRepository;
     private final UnitRepository unitRepository;
     private final UnitErrorRepository unitErrorRepository;
     private final MeterRegistry meterRegistry;
 
-    // POM.FILE
-    // сохранение названия файла в бд и обновление статуса файла
-    public File saveFile(String name, String path, String sender, String ulianDate){
+    /**
+     * Создаёт и сохраняет запись о новом файле в таблице pom.file со статусом IN_PROCESS.
+     */
+    public File saveFile(String name, String path, String sender, String ulianDate) {
         File file = new File();
         file.setFilename(name);
         file.setFullpath(path);
@@ -38,6 +43,10 @@ public class PomDao {
 
         return fileRepository.save(file);
     }
+
+    /**
+     * Обновляет статус обработки, комментарий и время изменения записи файла в PostgreSQL.
+     */
     public void updateFileStatus(File file, FileStatus status, String comment) {
         file.setFileStatus(status);
         file.setFileComment(comment);
@@ -45,13 +54,17 @@ public class PomDao {
         fileRepository.save(file);
     }
 
+    /**
+     * Проверяет, зарегистрирован ли файл с указанным именем в таблице pom.file.
+     */
     public boolean existsByFilename(String filename) {
         return fileRepository.existsByFilename(filename);
     }
 
-    // POM.UNIT
-    // сохранение строки в бд
-    public Unit saveUnit(File file, String pomType, FileStatus status, String line, String addValue){
+    /**
+     * Сохраняет разобранную строку файла в таблицу pom.unit и обновляет счётчик записей PostgreSQL.
+     */
+    public Unit saveUnit(File file, String pomType, FileStatus status, String line, String addValue) {
         Unit unit = new Unit();
         unit.setFile(file);
         unit.setInsTime(LocalDateTime.now());
@@ -68,8 +81,9 @@ public class PomDao {
         return saved;
     }
 
-    // POM.UNIT_ERROR
-    // сохранение ошибки строки в бд
+    /**
+     * Сохраняет список ошибок валидации строки файла в таблицу pom.unit_error.
+     */
     public void saveUnitError(File file, Unit unit, String rawLine, List<ValidationError> errors) {
         if (errors == null || errors.isEmpty()) {
             return;

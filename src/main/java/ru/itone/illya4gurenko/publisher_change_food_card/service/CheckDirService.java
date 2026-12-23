@@ -16,11 +16,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+/**
+ * Сервис периодического сканирования входного каталога на наличие новых файлов.
+ */
 @Slf4j
 @Service
 @EnableScheduling
 @RequiredArgsConstructor
 public class CheckDirService {
+
     private final ProcessFileService processFileService;
     private final PomDao pomDao;
 
@@ -28,9 +32,8 @@ public class CheckDirService {
     private String dir;
 
     /**
-     * шедулер сканирования входной директории на наличие новых файлов.
-     * Фильтрует поддиректории и уже обработанные файлы по проверке в БД.
-     * Найденные новые файлы передаются в ProcessFileService.
+     * Сканирует входную директорию, отфильтровывает каталоги, скрытые и уже обработанные файлы.
+     * Найденные новые файлы передаёт в сервис обработки ProcessFileService.
      */
     @Scheduled(fixedDelayString = "${spring.files.scan-interval:5000}")
     public void scan() {
@@ -49,16 +52,16 @@ public class CheckDirService {
                 if (pomDao.existsByFilename(fileName)) {
                     continue;
                 }
-                log.info("service get new file: {}", fileName);
+                log.info("Detected new file in input directory: filename={}", fileName);
 
                 try {
                     processFileService.process(filePath, PublisherMetrics.CHANNEL_SCAN);
                 } catch (Exception e) {
-
-                    log.warn("File {} processing completed with error: {}", fileName, e.getMessage());
+                    log.warn("File processing completed with error: filename={}, reason={}", fileName, e.getMessage());
                 }
             }
         } catch (IOException e) {
+            log.error("Failed to scan input directory: dir={}", dir, e);
             throw new FileProcessingException("error check dir", e);
         }
     }

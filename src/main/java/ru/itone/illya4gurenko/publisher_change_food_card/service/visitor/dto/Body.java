@@ -5,6 +5,9 @@ import lombok.RequiredArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * DTO разобранной строки тела входного файла с реквизитами клиента и параметрами операции.
+ */
 @Getter
 @RequiredArgsConstructor
 public class Body {
@@ -13,5 +16,4 @@ public class Body {
     private final String account;
     private final Type operationType;
     private final BigDecimal amount;
-
 }

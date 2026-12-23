@@ -17,6 +17,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Конфигурация JPA и менеджера транзакций для работы с сущностями базы данных Oracle.
+ */
 @Configuration
 @EnableTransactionManagement
 @EnableJpaRepositories(
@@ -26,6 +29,9 @@ import java.util.Objects;
 )
 public class OracleJpaConfiguration {
 
+    /**
+     * Создаёт фабрику EntityManager для сущностей Oracle после выполнения миграций Liquibase.
+     */
     @Bean
     @Primary
     @DependsOn("oracleLiquibase")
@@ -60,6 +66,9 @@ public class OracleJpaConfiguration {
                 .build();
     }
 
+    /**
+     * Создаёт основной менеджер транзакций JPA для базы данных Oracle.
+     */
     @Bean
     @Primary
     public PlatformTransactionManager oracleTransactionManager(

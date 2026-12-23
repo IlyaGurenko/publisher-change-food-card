@@ -17,38 +17,37 @@ import ru.itone.illya4gurenko.publisher_change_food_card.service.ProcessFileServ
 import java.io.IOException;
 import java.nio.file.Path;
 
+/**
+ * REST-контроллер для приёма файлов через multipart/form-data.
+ */
 @Slf4j
 @RestController
 @RequestMapping("/api/files")
 @RequiredArgsConstructor
 public class FileMultipartController {
+
     private final ProcessFileService processFileService;
     private final GenerateDirService generateDirService;
     private final PomDao pomDao;
 
     /**
-     * Принимает файл через форму multipart/form-data.
-     * Валидирует заполненность файла, проверяет уникальность имени по БД POM
-     * и направляет входной поток на сохранение и процессинг.
-     *
-     * @param file объект загружаемого файла.
-     * @return HTTP 200 при успешной обработке или HTTP 400, если файл пуст или уже существует.
-     * @throws IOException при ошибках извлечения потока байтов из запроса.
+     * Принимает файл через форму multipart/form-data, проверяет его заполненность и уникальность имени в БД POM.
+     * Сохраняет поток в рабочий каталог и запускает обработку файла.
      */
-    @PostMapping(value = "/upload",  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<String> uploadMultipart(@RequestParam("file") MultipartFile file) throws IOException {
         String filename = file.getOriginalFilename();
         if (pomDao.existsByFilename(filename)) {
-            log.warn("file: {} is exist in db", filename);
+            log.warn("File already exists in database: filename={}", filename);
             return ResponseEntity.badRequest().body("File '" + filename + "' already processed");
         }
         if (file.isEmpty() || filename == null || filename.isBlank()) {
-            log.warn("empty name");
+            log.warn("Rejected multipart upload due to empty file or blank filename: filename={}", filename);
             return ResponseEntity.badRequest().body("file is empty or filename");
         }
         Path inProgressPath = generateDirService.readStreamInprogress(file.getInputStream(), filename);
         processFileService.process(inProgressPath, PublisherMetrics.CHANNEL_MULTIPART);
-        log.info("file: {} success multipart get", filename);
+        log.info("Multipart file processed successfully: filename={}", filename);
         return ResponseEntity.ok("File processed successfully: " + filename);
     }
 }

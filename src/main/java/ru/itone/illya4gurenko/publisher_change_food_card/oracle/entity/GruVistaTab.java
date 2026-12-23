@@ -1,7 +1,6 @@
 package ru.itone.illya4gurenko.publisher_change_food_card.oracle.entity;
 
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -11,8 +10,10 @@ import ru.itone.illya4gurenko.publisher_change_food_card.service.visitor.dto.Typ
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 
+/**
+ * JPA-сущность бизнес-проводки в таблице GRU.GRU_VISTA_TAB базы данных Oracle.
+ */
 @Entity
 @Table(name = "GRU_VISTA_TAB", schema = "GRU")
 @Getter

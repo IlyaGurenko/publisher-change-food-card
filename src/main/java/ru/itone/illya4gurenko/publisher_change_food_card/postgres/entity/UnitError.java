@@ -6,6 +6,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/**
+ * JPA-сущность ошибки валидации строки файла в таблице pom.unit_error базы данных PostgreSQL.
+ */
 @Entity
 @Table(name = "unit_error", schema = "pom")
 @Getter

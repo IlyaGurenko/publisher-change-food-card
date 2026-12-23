@@ -8,9 +8,15 @@ import org.springframework.context.annotation.Primary;
 
 import javax.sql.DataSource;
 
+/**
+ * Конфигурация источника данных для подключения к базе данных Oracle.
+ */
 @Configuration
 public class OracleDatasourceConfiguration {
-    // Создает и привязывает свойства подключения к БД Oracle
+
+    /**
+     * Создаёт и привязывает свойства подключения к базе данных Oracle.
+     */
     @Bean
     @Primary
     @ConfigurationProperties("spring.datasource.oracle")
@@ -18,7 +24,9 @@ public class OracleDatasourceConfiguration {
         return new DataSourceProperties();
     }
 
-    // Создает и настраивает Primary пул соединений DataSource для Oracle
+    /**
+     * Создаёт основной пул соединений DataSource для базы данных Oracle.
+     */
     @Bean(name = "oracleDataSource")
     @Primary
     public DataSource oracleDataSource() {
@@ -26,5 +34,4 @@ public class OracleDatasourceConfiguration {
                 .initializeDataSourceBuilder()
                 .build();
     }
-
 }

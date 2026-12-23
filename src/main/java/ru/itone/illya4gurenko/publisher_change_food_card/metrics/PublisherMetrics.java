@@ -6,11 +6,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * Централизованные бизнес-метрики publisher.
- * <p>
- * Имена и теги собраны в одном месте, чтобы контроллеры, gRPC-сервис, сканер каталога
- * и DAO не дублировали строковые константы.
- * </p>
+ * Централизованный компонент бизнес-метрик сервиса app-publisher.
+ * Объединяет имена метрик и теги для учёта обработанных файлов и записей.
  */
 @Component
 @RequiredArgsConstructor
@@ -31,18 +28,14 @@ public class PublisherMetrics {
     private final MeterRegistry meterRegistry;
 
     /**
-     * Стартует замер обработки файла.
+     * Запускает замер времени обработки файла.
      */
     public Timer.Sample startFileProcessing() {
         return Timer.start(meterRegistry);
     }
 
     /**
-     * Фиксирует итог обработки файла: счётчик по каналу и длительность.
-     *
-     * @param sample  замер, полученный из {@link #startFileProcessing()}
-     * @param channel {@code grpc}, {@code multipart}, {@code chunked}, {@code scan}
-     * @param result  {@code success} или {@code error}
+     * Фиксирует итоговый счётчик и длительность обработки файла по каналу и результату.
      */
     public void finishFileProcessing(Timer.Sample sample, String channel, String result) {
         meterRegistry.counter(FILES_METRIC, "channel", channel, "result", result).increment();
@@ -50,10 +43,7 @@ public class PublisherMetrics {
     }
 
     /**
-     * Учитывает запись, сохранённую в целевую БД.
-     *
-     * @param target {@code postgres} или {@code oracle}
-     * @param result {@code success} или {@code error}
+     * Увеличивает счётчик записей, сохранённых в целевую базу данных.
      */
     public void countRecord(String target, String result) {
         meterRegistry.counter(RECORDS_METRIC, "target", target, "result", result).increment();
